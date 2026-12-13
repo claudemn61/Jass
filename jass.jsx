@@ -12,6 +12,7 @@ const CHANGELOG = [
     changes: [
       "Neue Einstellung «Empfehlung» (Settings → Karten & Anzeige): bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde – auch bei der Trumpfwahl (Trumpf oder Schieben)",
       "Knopf «Warum?» neben «Du bist dran»: zeigt die Begründung der Empfehlung und das Ergebnis der Simulation",
+      "Settings vereinfacht: «Spielstärke» (immer «Stark»), «Austeilen» (immer vom Geber), «Karte spielen» (immer Tippen) und «Unspielbare» (immer grau) entfernt",
     ],
   },
   {
@@ -1700,8 +1701,6 @@ function SettingsModal({ settings, setSettings, onClose, inGame, onImages }) {
         {row("ziel", "Zielpunkte", <Choice value={settings.target} onChange={(v) => set("target", v)} options={[[1000, "1000"], [1500, "1500"], [2500, "2500"], [3000, "3000"]]} />, "Wer zuerst die Zielpunkte erreicht, gewinnt." + nowGilt)}
         {row("mult", "Multiplikator", <Choice value={settings.mult} onChange={(v) => set("mult", v)} options={[["stufe", "1× / 2× / 3×"], ["einfach", "Alles 1×"]]} />,
           (settings.mult === "stufe" ? (settings.deck === "ch" ? "Eicheln/Rosen ×1, Schellen/Schilten ×2, Obenabe/Undenufe ×3." : "Kreuz/Herz ×1, Ecken/Schaufel ×2, Obenabe/Undenufe ×3.") : "Alle Trümpfe zählen einfach.") + nowGilt)}
-        {row("level", "Spielstärke", <Choice value={settings.level} onChange={(v) => set("level", v)} options={[["normal", "Normal"], ["stark", "Stark"]]} />,
-          "Normal: einfache Faustregeln. Stark: rechnet vor jedem Zug viele mögliche Kartenverteilungen durch (gilt für Partner und Gegner).")}
         {row("tempo", "Tempo", <Choice value={settings.speed} onChange={(v) => set("speed", v)} options={[["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Schnell"], ["manuell", "Manuell"]]} />,
           "Tempo der Mitspieler. Manuell: jeder Zug der Mitspieler und das Einsammeln des Stichs erst nach Tippen auf den Teppich.")}
         <div style={{ fontSize: big ? 13 : 11, color: C.gold, fontWeight: 800, letterSpacing: 0.5, textTransform: "uppercase", marginTop: big ? 6 : 8, borderBottom: "1px solid " + C.line, paddingBottom: 2 }}>Mitspieler</div>
@@ -1717,8 +1716,6 @@ function SettingsModal({ settings, setSettings, onClose, inGame, onImages }) {
         {row("mit", "Mitspieler", <Choice value={settings.teamDraw ? "ziehen" : settings.shuffleSeats ? "zufall" : "fest"} onChange={(v) => setSettings({ ...settings, shuffleSeats: v === "zufall", teamDraw: v === "ziehen" })} options={[["fest", "Fest"], ["zufall", "Zufällig"], ["ziehen", "Ziehen"]]} />,
           "Fest: Partner, links und rechts bleiben wie in den Namen oben. Zufällig: bei jedem neuen Spiel werden die drei Mitspieler neu auf die Plätze gesetzt – du hast nicht immer denselben Partner. Ziehen: Zu Beginn jedes neuen Spiels ziehen alle eine Karte aus dem Stapel (du tippst selbst auf den Stapel); die zwei höchsten spielen zusammen. Danach ziehst du gegen den Spieler links von dir: die tiefere Karte gibt im ersten Spiel, das Ass muss geben. Bei gleichen Karten wird nochmals gezogen. Die Mitspieler heissen dann «Mitspieler 1–3» (Namen oben). Leere Namen behalten den Standardnamen des Platzes.")}
         <div style={{ fontSize: big ? 13 : 11, color: C.gold, fontWeight: 800, letterSpacing: 0.5, textTransform: "uppercase", marginTop: big ? 6 : 8, borderBottom: "1px solid " + C.line, paddingBottom: 2 }}>Ablauf</div>
-        {row("deal", "Austeilen", <Choice value={settings.dealMode || "geber"} onChange={(v) => set("dealMode", v)} options={[["geber", "Geber"], ["mitte", "Mitte"], ["aus", "Aus"]]} />,
-          "Geber: die Karten fliegen vom Spieler, der in der Runde davor mit Trumpf/Schieben dran war; Mitte: von einem Stapel in der Tischmitte; Aus: sofort verteilt (ohne 5 Sekunden Animation).")}
         {row("weis", "Weis", <Choice value={!!settings.weisAsk} onChange={(v) => set("weisAsk", v)} options={[[false, "Auto"], [true, "Fragen"]]} />,
           "Auto: alle Weise werden automatisch angesagt. Fragen: die App fragt vor deiner ersten Karte, ob du weisen willst; Partner und Gegner entscheiden im Hintergrund nach der Spielsituation.")}
         {row("thank", "Bedanken", <Choice value={settings.thank || "knopf"} onChange={(v) => set("thank", v)} options={[["knopf", "Manuell"], ["auto", "Auto"], ["aus", "Aus"]]} />,
@@ -1739,12 +1736,8 @@ function SettingsModal({ settings, setSettings, onClose, inGame, onImages }) {
           "Deine Hand: Eicheln, Rosen, Schilten, Schellen, innerhalb der Farbe immer Ass → 6 (auch bei Undenufe). Links→rechts: Trumpf ganz links; Rechts→links: gespiegelt, Trumpf ganz rechts.")}
         {!big && row("rows", "Kartenreihen", <Choice value={settings.handRows === 2 ? 2 : settings.handRows === "fan" ? "fan" : 1} onChange={(v) => set("handRows", v)} options={[[1, "1 Reihe"], [2, "2 Reihen"], ["fan", "Fächer"]]} />,
           "Nur iPhone: 1 Reihe (Standard), 2 Reihen mit grösseren Karten (besser lesbar) oder Fächer: eine Reihe, aufgefächert wie echte Karten.")}
-        {row("play", "Karte spielen", <Choice value={settings.playMode === "swipe" ? "swipe" : "tap"} onChange={(v) => setSettings({ ...settings, playMode: v, oneTap: v === "tap" })} options={[["tap", "Tippen"], ["swipe", "Wischen"]]} />,
-          "Tippen: Karte antippen spielt sie sofort. Wischen: Karte mit dem Finger nach oben auf den Tisch ziehen.")}
-        {row("dim", "Unspielbare", <Choice value={settings.dimIllegal !== false} onChange={(v) => set("dimIllegal", v)} options={[[true, "Grau"], [false, "Normal"]]} />,
-          "Grau: nicht spielbare Karten ausgrauen; Normal: wie alle anderen zeigen (eine nicht erlaubte Karte lässt sich trotzdem nicht spielen).")}
         {row("hint", "Empfehlung", <Choice value={!!settings.hint} onChange={(v) => set("hint", v)} options={[[false, "Aus"], [true, "Ein"]]} />,
-          "Ein: bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde – bei der Trumpfwahl der empfohlene Trumpf bzw. Schieben. «Warum?» zeigt die Begründung. Nicht beim Online-Spiel als Gast.")}
+          "Ein: bist du am Zug, leuchtet die Karte blau, die der Computer an deiner Stelle spielen würde – bei der Trumpfwahl der empfohlene Trumpf bzw. Schieben. «Warum?» zeigt die Begründung. Nicht beim Online-Spiel als Gast.")}
         {row("trumpat", "Trumpf", <Choice value={settings.trumpAt === "spieler" || settings.trumpAt === "beides" ? settings.trumpAt : "oben"} onChange={(v) => set("trumpAt", v)} options={[["oben", "Oben"], ["spieler", "Spieler"], ["beides", "Beides"]]} />,
           "Oben: der Trumpf steht gross in der Titelzeile. Beim Spieler: das Symbol steht beim Namen des Spielers, der den Trumpf gewählt hat (bei dir über der Hand). Beides: oben und beim Spieler.")}
         {row("offen", "Lernmodus", <Choice value={!!settings.openCards} onChange={(v) => set("openCards", v)} options={[[false, "Normal"], [true, "Offen"]]} />,
@@ -1793,7 +1786,7 @@ function RulesModal({ onClose, deck }) {
       {h("Jasstafel")}
       {p("Vorderseite: pro Team ein Z. Jede Runde wird ergänzt, nie ausradiert: 100er als Striche oben in Fünferbündeln (500 in einer einzigen Runde als «V»), 50er auf der Diagonale (je zwei über Kreuz = 100), 20er unten in Fünferbündeln. Nur die Einer stehen als Zahl und werden angepasst: ab 11 gibt es einen 20er-Strich mehr und Minus-Einer (z.B. 9 und dazu 8 = 20er-Strich und −3). Rückseite (über alle Spiele; bei Spielabbruch werden die Striche dieses Spiels entfernt, einzelne Striche lassen sich löschen): jeder Match 1 Strich, jedes gewonnene Spiel 2 Striche, und wer zuerst den Berg erreicht (60 % der Zielpunkte, bei 2500 also 1500), bekommt 1 Strich. Bei 1000 Punkten wird ohne Berg gespielt. Serie: Mit dem Haken «Serie» bei «Neues Spiel» zählen die Striche über mehrere Spiele weiter (der Haken bleibt gesetzt, bis du ihn änderst); ohne Haken starten Punkte und Striche bei 0. Nach jedem Spielende fragt die App, ob die Serie fortgesetzt oder beendet wird – beim Beenden siehst du das Gesamtresultat aller Spiele der Serie.")}
       {h("Spiel-Strategie")}
-      {p("Die Computer spielen nach üblichen Faustregeln im Zusammenspiel mit dem Partner: Beim ersten Mal, wenn sie nicht Farbe angeben können, verwerfen sie eine schwache Farbe (diese spielt ihnen der Partner dann nicht an). Danach schmieren sie, wenn der Partner den Stich macht, sonst verwerfen sie wieder. Spielt der Partner einen Bock, geben sie wenn möglich die Karte direkt darunter zu. Bei der Trumpfwahl gilt für alle Computer-Spieler: Aus der Vorhand wählen sie Rosen oder Eicheln (nur einfach zählend) nur, wenn 100 Punkte realistisch sind, sonst schieben sie. In der Stufe «Stark» rechnen sie zusätzlich viele mögliche Kartenverteilungen durch, berücksichtigen gezeigte Weis und spielen gegen Spielende auf die Zielpunkte hin.")}
+      {p("Die Computer spielen nach üblichen Faustregeln im Zusammenspiel mit dem Partner: Beim ersten Mal, wenn sie nicht Farbe angeben können, verwerfen sie eine schwache Farbe (diese spielt ihnen der Partner dann nicht an). Danach schmieren sie, wenn der Partner den Stich macht, sonst verwerfen sie wieder. Spielt der Partner einen Bock, geben sie wenn möglich die Karte direkt darunter zu. Bei der Trumpfwahl gilt für alle Computer-Spieler: Aus der Vorhand wählen sie Rosen oder Eicheln (nur einfach zählend) nur, wenn 100 Punkte realistisch sind, sonst schieben sie. Zusätzlich rechnen sie viele mögliche Kartenverteilungen durch, berücksichtigen gezeigte Weis und spielen gegen Spielende auf die Zielpunkte hin.")}
     </Modal>
   );
 }
@@ -2407,7 +2400,7 @@ function JassApp() {
   // Geber = der Spieler vor dem ersten Ansager (also der, der in der Runde davor mit Trumpf/Schieben
   // dran war); ausgeteilt wird reihum ab dem ersten Ansager. Einstellung «Austeilen».
   const beginDeal = (ng) => {
-    const mode = settings.dealMode || "geber";
+    const mode = "geber"; // Austeilen immer vom Geber (Einstellung entfernt)
     if (mode === "aus" || onlineRef.current) return; // online: ohne Animation
     const no = ng.round.no, first = ng.round.chooser;
     const key = Date.now();
@@ -2572,15 +2565,15 @@ function JassApp() {
   const botStep = (g) => {
     const r = g.round;
     if (r.phase === "choose" && !humanSeat(r.decider)) return () => {
-      const strong = settings.level !== "normal";
-      const d = strong ? E.botChooseTrumpSmart(r.hands[r.decider], !r.pushed, r.decider, g.mult, { scores: g.scores, target: g.target }) : E.botChooseTrump(r.hands[r.decider], !r.pushed, g.mult);
+      // Spielstärke immer «Stark» (Einstellung entfernt)
+      const d = E.botChooseTrumpSmart(r.hands[r.decider], !r.pushed, r.decider, g.mult, { scores: g.scores, target: g.target });
       if (d === "push") push(g); else choose(g, d);
     };
     if (r.phase === "play" && !humanSeat(r.turn)) return () => {
       const info = settings.openCards ? {} : null; // Lernmodus: Ergebnis der Simulation mitschreiben
       const ctx = playCtx(g, info);
       // Ältere Spielstände ohne Stichverlauf: Heuristik verwenden
-      const c = settings.level !== "normal" && r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx);
+      const c = r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx);
       if (settings.openCards) {
         setWhy({ p: r.turn, text: E.explainPlay(ctx, c), sim: simText(info, c), key: Date.now() });
       }
@@ -2884,7 +2877,7 @@ function JassApp() {
   // (quer begrenzt, damit sie nicht an die Plätze stossen)
   const tw = Math.round(cw * (big ? (vw > vh ? 0.86 : 1.05) : 1.08)), th = Math.round(tw * 1.5);
 
-  const playMode = settings.playMode === "swipe" ? "swipe" : "tap"; // (früher gab es auch «2× tippen»)
+  const playMode = "tap"; // Karte spielen immer per Tippen (Einstellung entfernt; Wischen-Code bleibt ungenutzt)
   // Eigene Karte spielen; vor der ersten Karte der Runde ggf. nach dem Weis fragen
   const humanPlay = (c) => {
     if (WEISASK && r.weisPending && r.phase === "play" && r.hands[0].length === 9) { setWeisAsk({ c }); return; }
@@ -3247,7 +3240,7 @@ function JassApp() {
                 transform: drag && drag.c === c ? "translate(" + drag.dx + "px," + drag.dy + "px) rotate(" + drag.dx / 20 + "deg)" : fan ? "rotate(" + (i - (n - 1) / 2) * fanAng + "deg)" : "none",
                 transformOrigin: fan && !(drag && drag.c === c) ? "50% 150%" : undefined,
                 transition: drag && drag.c === c ? "none" : "transform 0.15s" }}>
-              <Card id={c} deck={deck} w={cwH} onClick={() => tapCard(c)} dim={settings.dimIllegal !== false && myTurn && !legal.includes(c)} hint={c === hintCard} raised={selected === c} trump={r.trump != null && E.isTrump(c, r.trump)} />
+              <Card id={c} deck={deck} w={cwH} onClick={() => tapCard(c)} dim={myTurn && !legal.includes(c)} hint={c === hintCard} raised={selected === c} trump={r.trump != null && E.isTrump(c, r.trump)} />
             </div>
           ))}
         </div>

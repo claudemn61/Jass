@@ -10,8 +10,8 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
 - Kein Build-Schritt: React/JSX wird im Browser per Babel Standalone kompiliert.
 - `engine.js`: reine Spiellogik (Karten, Regeln, Weis, Stöck, Abrechnung, Computer-Spieler),
   im Browser als `window.JassEngine`, in Node per `require()` testbar (`node tests/sim.js`).
-- Computer-Spieler: Stufe «Stark» = Monte-Carlo-Suche (`botPlaySmart`, `botChooseTrumpSmart`) mit
-  der Heuristik `botPlay` als Rollout; Stufe «Normal» = nur Heuristik. Spielstärke messen mit
+- Computer-Spieler: immer Stufe «Stark» = Monte-Carlo-Suche (`botPlaySmart`, `botChooseTrumpSmart`) mit
+  der Heuristik `botPlay` als Rollout (Einstellung «Spielstärke» entfernt; Heuristik nur noch für alte Spielstände ohne Stichverlauf). Spielstärke messen mit
   `node tests/strength.js [runden] [mcTrumpf 0/1] [seed]` (MC-Team gegen Heuristik-Team) und ganze
   Partien zweier Engine-Versionen: `node tests/duel.js <engineA.js> <engineB.js> [partien] [seed] [ziel]`
   (alte Version z.B. per `git show <commit>:engine.js > /tmp/alt.js`).
@@ -48,8 +48,9 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
   `drawTeamStep`), dann du gegen den Spieler links: tiefere Karte gibt, das Ass gilt als tiefste und gibt
   (`drawDealerWinner`). Ergebnis → `game.seatPerm` + `nextChooser` (Vorhand = rechts vom Geber).
   Prüfung: `node tests/draw.js`.
-- Einstellung `dealMode` (Austeilen): `geber` (Karten fliegen vom Geber = Spieler vor dem ersten Ansager,
-  ausgeteilt ab dem ersten Ansager), `mitte`, `aus`; Animation 5 s, 12 Päckchen à 3 (`DealAnim`).
+- Austeilen: immer `geber` (Karten fliegen vom Geber = Spieler vor dem ersten Ansager, ausgeteilt ab dem ersten Ansager;
+  Einstellung `dealMode` entfernt, Code für `mitte` bleibt); Animation 5 s, 12 Päckchen à 3 (`DealAnim`).
+- Karte spielen immer per Tippen, unspielbare Karten immer grau (Einstellungen `playMode`/`dimIllegal` entfernt).
 - Einstellungen `weisAsk` (Rückfrage vor deiner ersten Karte; Computer entscheiden per `botWeisDecision`;
   `WEISASK`, `applyHumanWeis`, `E.resolveWeis(..., skip)`) und `sortDir` (`lr`|`rl`, Handsortierung).
 - Einstellung `shuffleSeats` (Mitspieler): bei jedem neuen Spiel Zuordnung der drei anderen Spieler
@@ -110,7 +111,7 @@ Dateien: `jass.jsx` (UI/Ablauf, ~3200 Zeilen), `engine.js` (Logik, Bots, `explai
 ### Entscheidungen und Gründe (nicht erneut diskutieren)
 - **Settings**: eine Einstellung pro Zeile (Titel links, Knöpfe dahinter), Gruppen Spiel / Mitspieler / Ablauf / Karten & Anzeige / Daten;
   Knopf «Standard» in der Titelzeile (`STANDARD_SETTINGS`, lässt Namen, Bilder, Serie unberührt). Mitspieler: Fest/Zufällig/Ziehen (eine Auswahl).
-  Karte spielen: nur Tippen/Wischen. Bedanken: Manuell/Auto/Aus.
+  Bedanken: Manuell/Auto/Aus. Entfernt (v3.1.1): Spielstärke, Austeilen, Karte spielen, Unspielbare.
 - **Serie** statt «Jassabend»: Haken bei «Neues Spiel» (bleibt gesetzt); mit Haken zählen Striche weiter, ohne Haken Reset. Nach Spielende
   «Serie fortsetzen/beenden» mit Gesamtresultat (`SerieModal`); Jasstafel-Reiter «Serie» (alle Runden aller Spiele).
 - **Weis**: gültiger Weis wird nach dem ersten Stich sofort geschrieben (Kopfzeile + Jasstafel, `weisLive`), `game.scores` erst am Rundenende;
@@ -137,4 +138,3 @@ Dateien: `jass.jsx` (UI/Ablauf, ~3200 Zeilen), `engine.js` (Logik, Bots, `explai
 - Echten Online-Test mit zwei Geräten (PeerJS, ohne TURN evtl. Verbindungsprobleme) und Fehlerfälle (Tisch voll, Host schliesst).
 - Angebot nicht umgesetzt: Bedanken im ersten Stich an die Ausmachregel (Stöck–Weis–Stich) angleichen, optional früher Stöck-Anspruch.
 - Begründung im Lernmodus erklärt nur Kartenspiel, nicht Trumpfwahl/Weisen.
-- Normal-Stufe: Pflichtwahl-Vorsicht nur bei «Stark» (keine Faustregel gefunden).
