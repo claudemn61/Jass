@@ -57,6 +57,8 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
 - Einstellung `thank` (Bedanken): `knopf` | `auto` | `aus`, Modulvariable `THANK` in `jass.jsx`.
 - Offene Karten (Einstellung `openCards`): Lernmodus, nur Anzeige für den Menschen; die
   Computer erhalten diese Information nicht.
+- Einstellung `hint` (Empfehlung, v3.1.1): bist du am Zug, leuchtet die Karte blau und leicht angehoben (`HINT_GLOW`), die `botPlaySmart`
+  an deiner Stelle spielen würde (`playCtx`, fester Seed, Ergebnis in `hintCache`); nicht für Online-Gäste.
 - Online-Spiel (`online.js`, `window.JassOnline`; Tests: `node tests/online.js` (Sitz-Drehung, ohne Browser) und `node tests/e2e-online.js` (Browser: Host + 2 Gäste, braucht `playwright`; ohne Netz `JASS_NM=<Ordner node_modules mit react, react-dom, @babel/standalone>`, bei globalem Playwright `NODE_PATH=$(npm root -g)`)): Host-autoritativ. Der Host führt das Spiel wie bisher
   (Computer füllen freie Sitze, `humanSeat()` in `jass.jsx`) und sendet jedem Gast bei jeder Änderung `viewFor(game, seat)`:
   alle Sitz-Felder auf den Gast gedreht (Gast = Sitz 0), Teams bei ungeradem Sitz vertauscht, fremde Hände mit -1 maskiert.

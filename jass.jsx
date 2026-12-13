@@ -4,9 +4,15 @@
 const { useState, useEffect, useRef, useContext } = React;
 const E = window.JassEngine;
 
-const APP_VERSION = "3.1.0";
+const APP_VERSION = "3.1.1";
 
 const CHANGELOG = [
+  {
+    version: "3.1.1",
+    changes: [
+      "Neue Einstellung «Empfehlung» (Settings → Karten & Anzeige): bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde",
+    ],
+  },
   {
     version: "3.1.0",
     changes: [
@@ -221,7 +227,7 @@ function save(key, val) {
 const DEFAULT_NAMES = ["Du", "Rechts", "Partner", "Links"];
 const DEFAULT_SETTINGS = { names: DEFAULT_NAMES.slice(), deck: "ch", target: 2500, mult: "stufe", speed: "normal", oneTap: false, customImgs: true, imgIndex: true, imgOrder: "farbe", level: "stark", dimIllegal: true, openCards: false };
 // «Standard» in den Settings (ohne Namen, Eigene Kartenbilder, Serie)
-const STANDARD_SETTINGS = { shuffleSeats: false, teamDraw: false, target: 2500, mult: "stufe", level: "stark", speed: "normal", openCards: false, dimIllegal: false, dealMode: "geber", weisAsk: false, sortDir: "rl", handRows: 1, trumpAt: "oben", playMode: "tap", oneTap: true, thank: "auto", claimAll: false, deck: "ch" };
+const STANDARD_SETTINGS = { shuffleSeats: false, teamDraw: false, target: 2500, mult: "stufe", level: "stark", speed: "normal", openCards: false, dimIllegal: false, hint: false, dealMode: "geber", weisAsk: false, sortDir: "rl", handRows: 1, trumpAt: "oben", playMode: "tap", oneTap: true, thank: "auto", claimAll: false, deck: "ch" };
 const SPEEDS = { langsam: { bot: 1000, trick: 2000 }, normal: { bot: 650, trick: 1300 }, schnell: { bot: 300, trick: 700 }, manuell: { bot: 0, trick: 0 } };
 const SUIT_NAMES = { ch: ["Schellen", "Rosen", "Schilten", "Eicheln"], fr: ["Ecken", "Herz", "Schaufel", "Kreuz"] };
 const RANK_LABEL = { ch: ["6", "7", "8", "9", "10", "U", "O", "K", "A"], fr: ["6", "7", "8", "9", "10", "B", "D", "K", "A"] };
@@ -615,7 +621,10 @@ function preloadFr() {
     FR_PRELOAD.push(im); // Referenz halten, damit die Bilder im Speicher bleiben
   }));
 }
-function Card({ id, deck, w, onClick, dim, raised, trump }) {
+const hintCache = { key: null, c: null }; // zuletzt berechnete Empfehlung (nicht bei jedem Neuzeichnen neu rechnen)
+// Einstellung «Empfehlung»: blauer Leuchtrahmen um die empfohlene Karte
+const HINT_GLOW = "0 0 0 3px #38bdf8, 0 0 14px 4px rgba(56,189,248,0.85)";
+function Card({ id, deck, w, onClick, dim, raised, trump, hint }) {
   const s = E.suitOf(id), r = E.rankOf(id);
   const h = Math.round(w * 1.5);
   const label = RANK_LABEL[deck][r];
@@ -628,11 +637,11 @@ function Card({ id, deck, w, onClick, dim, raised, trump }) {
     return (
       <div onClick={onClick} style={{
         width: w, height: h, borderRadius: w * 0.1, background: "#fff", overflow: "hidden",
-        boxShadow: raised ? "0 6px 14px rgba(0,0,0,0.5)" : "0 2px 5px rgba(0,0,0,0.45)",
+        boxShadow: (hint ? HINT_GLOW + ", " : "") + (raised ? "0 6px 14px rgba(0,0,0,0.5)" : "0 2px 5px rgba(0,0,0,0.45)"),
         outline: trump ? "2px solid " + C.gold : "none", outlineOffset: -2, position: "relative",
         cursor: onClick ? "pointer" : "default", opacity: dim ? 0.5 : 1, filter: dim ? "grayscale(0.6)" : "none",
         userSelect: "none", WebkitUserSelect: "none",
-        transform: raised ? "translateY(-14px)" : "none", transition: "transform 0.12s", textShadow: "none",
+        transform: raised ? "translateY(-14px)" : hint ? "translateY(-10px)" : "none", transition: "transform 0.12s", textShadow: "none",
       }}>
         <img src={img} draggable={false} alt="" style={{ width: "100%", height: "100%", objectFit: own ? "cover" : "fill", display: "block", pointerEvents: "none" }} />
         {imgCtx.index && own && (
@@ -647,10 +656,10 @@ function Card({ id, deck, w, onClick, dim, raised, trump }) {
   return (
     <div onClick={onClick} style={{
       width: w, height: h, borderRadius: w * 0.1, background: dim ? "#cfcfc7" : "#fbfaf4",
-      boxShadow: raised ? "0 6px 14px rgba(0,0,0,0.5)" : "0 2px 5px rgba(0,0,0,0.45)",
+      boxShadow: (hint ? HINT_GLOW + ", " : "") + (raised ? "0 6px 14px rgba(0,0,0,0.5)" : "0 2px 5px rgba(0,0,0,0.45)"),
       border: trump ? "2px solid " + C.gold : "1px solid #bbb", boxSizing: "border-box", position: "relative",
       cursor: onClick ? "pointer" : "default", opacity: dim ? 0.55 : 1, userSelect: "none", WebkitUserSelect: "none",
-      transform: raised ? "translateY(-14px)" : "none", transition: "transform 0.12s", textShadow: "none",
+      transform: raised ? "translateY(-14px)" : hint ? "translateY(-10px)" : "none", transition: "transform 0.12s", textShadow: "none",
     }}>
       <div style={{ position: "absolute", left: w * 0.07, top: w * 0.05, display: "flex", flexDirection: "column", alignItems: "center" }}>
         <span style={{ fontSize: w * 0.3, fontWeight: 700, color: col, lineHeight: 1, fontFamily: "Georgia, serif" }}>{label}</span>
@@ -1733,6 +1742,8 @@ function SettingsModal({ settings, setSettings, onClose, inGame, onImages }) {
           "Tippen: Karte antippen spielt sie sofort. Wischen: Karte mit dem Finger nach oben auf den Tisch ziehen.")}
         {row("dim", "Unspielbare", <Choice value={settings.dimIllegal !== false} onChange={(v) => set("dimIllegal", v)} options={[[true, "Grau"], [false, "Normal"]]} />,
           "Grau: nicht spielbare Karten ausgrauen; Normal: wie alle anderen zeigen (eine nicht erlaubte Karte lässt sich trotzdem nicht spielen).")}
+        {row("hint", "Empfehlung", <Choice value={!!settings.hint} onChange={(v) => set("hint", v)} options={[[false, "Aus"], [true, "Ein"]]} />,
+          "Ein: bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde. Nicht beim Online-Spiel als Gast.")}
         {row("trumpat", "Trumpf", <Choice value={settings.trumpAt === "spieler" || settings.trumpAt === "beides" ? settings.trumpAt : "oben"} onChange={(v) => set("trumpAt", v)} options={[["oben", "Oben"], ["spieler", "Spieler"], ["beides", "Beides"]]} />,
           "Oben: der Trumpf steht gross in der Titelzeile. Beim Spieler: das Symbol steht beim Namen des Spielers, der den Trumpf gewählt hat (bei dir über der Hand). Beides: oben und beim Spieler.")}
         {row("offen", "Lernmodus", <Choice value={!!settings.openCards} onChange={(v) => set("openCards", v)} options={[[false, "Normal"], [true, "Offen"]]} />,
@@ -2537,6 +2548,15 @@ function JassApp() {
   // Computer-Spieler und Einsammeln: nächster Schritt (null = nichts zu tun)
   // Menschliche Sitze: du (0) und – online als Host – die verbundenen Gäste
   const humanSeat = (q) => q === 0 || (isHost && Object.values(online.guests).some((x) => x.seat === q));
+  // Spielsituation für den Computer (auch für die Empfehlung an dich)
+  const playCtx = (g, info) => {
+    const r = g.round;
+    const m = E.multiplier(r.trump, g.mult);
+    const st = [0, 0]; if (r.stoeck != null && r.stoeckDone) st[E.team(r.stoeck)] = 20;
+    const wp = r.trickNo >= 1 && r.weis ? r.weis.pts : [0, 0];
+    const endgame = { run: [0, 1].map((i) => g.scores[i] + (st[i] + wp[i] + r.trickPts[i]) * m), mult: m, target: g.target };
+    return { hand: r.hands[r.turn], trick: r.trick, t: r.trump, played: r.played, p: r.turn, declarer: r.chooser, tricks: r.tricksLog, tricksWon: r.tricks, weis: r.weis, endgame, info };
+  };
   const botStep = (g) => {
     const r = g.round;
     if (r.phase === "choose" && !humanSeat(r.decider)) return () => {
@@ -2545,12 +2565,8 @@ function JassApp() {
       if (d === "push") push(g); else choose(g, d);
     };
     if (r.phase === "play" && !humanSeat(r.turn)) return () => {
-      const m = E.multiplier(r.trump, g.mult);
-      const st = [0, 0]; if (r.stoeck != null && r.stoeckDone) st[E.team(r.stoeck)] = 20;
-      const wp = r.trickNo >= 1 && r.weis ? r.weis.pts : [0, 0];
-      const endgame = { run: [0, 1].map((i) => g.scores[i] + (st[i] + wp[i] + r.trickPts[i]) * m), mult: m, target: g.target };
       const info = settings.openCards ? {} : null; // Lernmodus: Ergebnis der Simulation mitschreiben
-      const ctx = { hand: r.hands[r.turn], trick: r.trick, t: r.trump, played: r.played, p: r.turn, declarer: r.chooser, tricks: r.tricksLog, tricksWon: r.tricks, weis: r.weis, endgame, info };
+      const ctx = playCtx(g, info);
       // Ältere Spielstände ohne Stichverlauf: Heuristik verwenden
       const c = settings.level !== "normal" && r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx);
       if (settings.openCards) {
@@ -2780,6 +2796,18 @@ function JassApp() {
   const r = game.round;
   const myTurn = r.phase === "play" && r.turn === 0;
   const legal = myTurn ? E.legalCards(r.hands[0], r.trick, r.trump) : [];
+  // Einstellung «Empfehlung»: Karte, die der Computer (Stufe «Stark») an deiner Stelle spielen würde
+  let hintCard = null;
+  if (settings.hint && myTurn && !isGuest && !deal && legal.length > 0) {
+    const key = r.no + "|" + r.trickNo + "|" + r.hands[0].join(",") + "|" + r.trick.map((e) => e.c).join(",");
+    if (hintCache.key !== key) {
+      const ctx = { ...playCtx(game, null), seed: (r.no * 97 + r.trickNo * 13 + r.trick.length) >>> 0 };
+      let c = null;
+      try { c = r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx); } catch (e) { c = null; }
+      hintCache.key = key; hintCache.c = legal.includes(c) ? c : null;
+    }
+    hintCard = hintCache.c;
+  }
   // eigene Hand: beim Austeilen erscheinen die Karten nach und nach
   const handLR = deal ? r.hands[0].filter((c, i) => deal.perm.indexOf(i) < dealtTo(0)) : r.hands[0];
   const hand = settings.sortDir === "rl" ? handLR.slice().reverse() : handLR; // Einstellung «Kartensortierung»
@@ -3161,7 +3189,7 @@ function JassApp() {
                 transform: drag && drag.c === c ? "translate(" + drag.dx + "px," + drag.dy + "px) rotate(" + drag.dx / 20 + "deg)" : fan ? "rotate(" + (i - (n - 1) / 2) * fanAng + "deg)" : "none",
                 transformOrigin: fan && !(drag && drag.c === c) ? "50% 150%" : undefined,
                 transition: drag && drag.c === c ? "none" : "transform 0.15s" }}>
-              <Card id={c} deck={deck} w={cwH} onClick={() => tapCard(c)} dim={settings.dimIllegal !== false && myTurn && !legal.includes(c)} raised={selected === c} trump={r.trump != null && E.isTrump(c, r.trump)} />
+              <Card id={c} deck={deck} w={cwH} onClick={() => tapCard(c)} dim={settings.dimIllegal !== false && myTurn && !legal.includes(c)} hint={c === hintCard} raised={selected === c} trump={r.trump != null && E.isTrump(c, r.trump)} />
             </div>
           ))}
         </div>
