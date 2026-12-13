@@ -50,7 +50,8 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
   Prüfung: `node tests/draw.js`.
 - Austeilen: immer `geber` (Karten fliegen vom Geber = Spieler vor dem ersten Ansager, ausgeteilt ab dem ersten Ansager;
   Einstellung `dealMode` entfernt, Code für `mitte` bleibt); Animation 5 s, 12 Päckchen à 3 (`DealAnim`).
-- Karte spielen immer per Tippen, unspielbare Karten immer grau (Einstellungen `playMode`/`dimIllegal` entfernt).
+- Karte spielen immer per Tippen; unspielbare Karten sehen normal aus (nicht grau), beim Antippen Meldung «Diese Karte ist nicht erlaubt»
+  (Einstellungen `playMode`/`dimIllegal` entfernt).
 - Einstellungen `weisAsk` (Rückfrage vor deiner ersten Karte; Computer entscheiden per `botWeisDecision`;
   `WEISASK`, `applyHumanWeis`, `E.resolveWeis(..., skip)`) und `sortDir` (`lr`|`rl`, Handsortierung).
 - Einstellung `shuffleSeats` (Mitspieler): bei jedem neuen Spiel Zuordnung der drei anderen Spieler
@@ -60,8 +61,7 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
   Computer erhalten diese Information nicht.
 - Einstellung `hint` (Empfehlung, v3.1.1): bist du am Zug, leuchtet die Karte blau und leicht angehoben (`HINT_GLOW`), die `botPlaySmart`
   an deiner Stelle spielen würde (`playCtx`, fester Seed, Ergebnis in `hintCache`); nicht für Online-Gäste. Auch bei der Trumpfwahl
-  (`botChooseTrumpSmart` mit `opts.info`: Ø-Werte, Grund `best`/`push`/`cheap`/`weak`, ändert die Entscheidung nicht). Knopf «Warum?» (`HintBtn`)
-  zeigt Begründung (`explainPlay` bzw. Trumpfgrund) und Simulationsergebnis.
+  (Trumpf-Knopf oder Schieben leuchtet). Ein Knopf «Warum?» mit Begründung wurde wieder entfernt (Nutzer: «bringt nichts») – nicht erneut einbauen.
 - Online-Spiel (`online.js`, `window.JassOnline`; Tests: `node tests/online.js` (Sitz-Drehung, ohne Browser) und `node tests/e2e-online.js` (Browser: Host + 2 Gäste, braucht `playwright`; ohne Netz `JASS_NM=<Ordner node_modules mit react, react-dom, @babel/standalone>`, bei globalem Playwright `NODE_PATH=$(npm root -g)`)): Host-autoritativ. Der Host führt das Spiel wie bisher
   (Computer füllen freie Sitze, `humanSeat()` in `jass.jsx`) und sendet jedem Gast bei jeder Änderung `viewFor(game, seat)`:
   alle Sitz-Felder auf den Gast gedreht (Gast = Sitz 0), Teams bei ungeradem Sitz vertauscht, fremde Hände mit -1 maskiert.
