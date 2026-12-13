@@ -634,13 +634,16 @@
     if (!canPush) for (let m = 0; m < 6; m++) val[m] -= matchAgainst[m] * SAFE_MATCH * multiplier(m, multMode);
     let best = 0;
     for (let m = 1; m < 6; m++) if (val[m] > val[best]) best = m;
+    // Für die Empfehlung an den Menschen: Simulationswerte und Grund der Entscheidung mitschreiben (ändert nichts am Ergebnis)
+    const inf = opts.info;
+    if (inf) { inf.n = n; inf.avg = val.map((v) => v / n); inf.push = canPush ? pushVal / n : null; inf.hit = hit100.map((h) => h / n); inf.top = best; inf.why = "best"; }
     // Pflichtwahl mit schwacher Hand (kein klar positiver Erwartungswert): einfach zählende Trümpfe (Rosen/Eicheln) bevorzugen,
     // damit eine Niederlage nur einfach zählt
-    if (!canPush && multMode === "stufe" && val[best] / n < SAFE_WEAK && !CHEAP.includes(best)) best = val[CHEAP[0]] >= val[CHEAP[1]] ? CHEAP[0] : CHEAP[1];
-    if (canPush && pushVal > val[best]) return "push";
+    if (!canPush && multMode === "stufe" && val[best] / n < SAFE_WEAK && !CHEAP.includes(best)) { best = val[CHEAP[0]] >= val[CHEAP[1]] ? CHEAP[0] : CHEAP[1]; if (inf) inf.why = "weak"; }
+    if (canPush && pushVal > val[best]) { if (inf) inf.why = "push"; return "push"; }
     // Strategie für alle: Vorhand wählt Rosen oder Eicheln (nur einfach zählend) nur, wenn 100 Punkte
     // realistisch sind (≥ CHEAP_HIT der Verteilungen), sonst schieben
-    if (canPush && multMode === "stufe" && CHEAP.includes(best) && hit100[best] / n < CHEAP_HIT) return "push";
+    if (canPush && multMode === "stufe" && CHEAP.includes(best) && hit100[best] / n < CHEAP_HIT) { if (inf) inf.why = "cheap"; return "push"; }
     return best;
   }
 

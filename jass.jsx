@@ -10,7 +10,8 @@ const CHANGELOG = [
   {
     version: "3.1.1",
     changes: [
-      "Neue Einstellung «Empfehlung» (Settings → Karten & Anzeige): bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde",
+      "Neue Einstellung «Empfehlung» (Settings → Karten & Anzeige): bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde – auch bei der Trumpfwahl (Trumpf oder Schieben)",
+      "Knopf «Warum?» neben «Du bist dran»: zeigt die Begründung der Empfehlung und das Ergebnis der Simulation",
     ],
   },
   {
@@ -621,7 +622,7 @@ function preloadFr() {
     FR_PRELOAD.push(im); // Referenz halten, damit die Bilder im Speicher bleiben
   }));
 }
-const hintCache = { key: null, c: null }; // zuletzt berechnete Empfehlung (nicht bei jedem Neuzeichnen neu rechnen)
+const hintCache = { key: null, c: null, text: null, sim: null }; // zuletzt berechnete Empfehlung (nicht bei jedem Neuzeichnen neu rechnen)
 // Einstellung «Empfehlung»: blauer Leuchtrahmen um die empfohlene Karte
 const HINT_GLOW = "0 0 0 3px #38bdf8, 0 0 14px 4px rgba(56,189,248,0.85)";
 function Card({ id, deck, w, onClick, dim, raised, trump, hint }) {
@@ -1743,7 +1744,7 @@ function SettingsModal({ settings, setSettings, onClose, inGame, onImages }) {
         {row("dim", "Unspielbare", <Choice value={settings.dimIllegal !== false} onChange={(v) => set("dimIllegal", v)} options={[[true, "Grau"], [false, "Normal"]]} />,
           "Grau: nicht spielbare Karten ausgrauen; Normal: wie alle anderen zeigen (eine nicht erlaubte Karte lässt sich trotzdem nicht spielen).")}
         {row("hint", "Empfehlung", <Choice value={!!settings.hint} onChange={(v) => set("hint", v)} options={[[false, "Aus"], [true, "Ein"]]} />,
-          "Ein: bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde. Nicht beim Online-Spiel als Gast.")}
+          "Ein: bist du am Zug, leuchtet die Karte blau, die der Computer (Stufe «Stark») an deiner Stelle spielen würde – bei der Trumpfwahl der empfohlene Trumpf bzw. Schieben. «Warum?» zeigt die Begründung. Nicht beim Online-Spiel als Gast.")}
         {row("trumpat", "Trumpf", <Choice value={settings.trumpAt === "spieler" || settings.trumpAt === "beides" ? settings.trumpAt : "oben"} onChange={(v) => set("trumpAt", v)} options={[["oben", "Oben"], ["spieler", "Spieler"], ["beides", "Beides"]]} />,
           "Oben: der Trumpf steht gross in der Titelzeile. Beim Spieler: das Symbol steht beim Namen des Spielers, der den Trumpf gewählt hat (bei dir über der Hand). Beides: oben und beim Spieler.")}
         {row("offen", "Lernmodus", <Choice value={!!settings.openCards} onChange={(v) => set("openCards", v)} options={[[false, "Normal"], [true, "Offen"]]} />,
@@ -2378,6 +2379,7 @@ function JassApp() {
   // Host: { role: "host", code, hostName, guests: { id: { seat, name } }, started }
   // Gast: { role: "guest", code, seat, names, started }
   const [online, setOnline] = useState(null);
+  const [hintWhy, setHintWhy] = useState(null); // Empfehlung: Begründung offen für diese Situation (hintCache.key)
   const onlineRef = useRef(null);
   onlineRef.current = online;
   const netRef = useRef(null);
@@ -2548,6 +2550,16 @@ function JassApp() {
   // Computer-Spieler und Einsammeln: nächster Schritt (null = nichts zu tun)
   // Menschliche Sitze: du (0) und – online als Host – die verbundenen Gäste
   const humanSeat = (q) => q === 0 || (isHost && Object.values(online.guests).some((x) => x.seat === q));
+  // Ergebnis der Simulation als Text: beste Karten (Ø Punkteunterschied für das eigene Team), die gewählte markiert
+  const simText = (info, c) => {
+    if (!info || !info.cards) return null;
+    const nm = (x) => SUIT_NAMES[deck][E.suitOf(x)] + " " + RANK_LABEL[deck][E.rankOf(x)];
+    const order = info.cards.map((x, i) => [x, info.avg[i]]).sort((a, b) => b[1] - a[1]);
+    const top = order.slice(0, 3);
+    if (!top.some(([x]) => x === c)) top.push([c, info.avg[info.cards.indexOf(c)]]);
+    const sg = (v) => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v));
+    return "Simulation (" + info.n + " Verteilungen, Ø Punkte): " + top.map(([x, v]) => (x === c ? "▶ " : "") + nm(x) + " " + sg(v)).join(" · ") + (info.conv ? " – Partnerregel geht vor" : "");
+  };
   // Spielsituation für den Computer (auch für die Empfehlung an dich)
   const playCtx = (g, info) => {
     const r = g.round;
@@ -2570,17 +2582,7 @@ function JassApp() {
       // Ältere Spielstände ohne Stichverlauf: Heuristik verwenden
       const c = settings.level !== "normal" && r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx);
       if (settings.openCards) {
-        let sim = null;
-        if (info && info.cards) {
-          // beste Karten der Simulation (Ø Punkteunterschied für das eigene Team), die gespielte markiert
-          const nm = (x) => SUIT_NAMES[deck][E.suitOf(x)] + " " + RANK_LABEL[deck][E.rankOf(x)];
-          const order = info.cards.map((x, i) => [x, info.avg[i]]).sort((a, b) => b[1] - a[1]);
-          const top = order.slice(0, 3);
-          if (!top.some(([x]) => x === c)) top.push([c, info.avg[info.cards.indexOf(c)]]);
-          const sg = (v) => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v));
-          sim = "Simulation (" + info.n + " Verteilungen, Ø Punkte): " + top.map(([x, v]) => (x === c ? "▶ " : "") + nm(x) + " " + sg(v)).join(" · ") + (info.conv ? " – Partnerregel geht vor" : "");
-        }
-        setWhy({ p: r.turn, text: E.explainPlay(ctx, c), sim, key: Date.now() });
+        setWhy({ p: r.turn, text: E.explainPlay(ctx, c), sim: simText(info, c), key: Date.now() });
       }
       play(g, r.turn, c);
     };
@@ -2801,12 +2803,48 @@ function JassApp() {
   if (settings.hint && myTurn && !isGuest && !deal && legal.length > 0) {
     const key = r.no + "|" + r.trickNo + "|" + r.hands[0].join(",") + "|" + r.trick.map((e) => e.c).join(",");
     if (hintCache.key !== key) {
-      const ctx = { ...playCtx(game, null), seed: (r.no * 97 + r.trickNo * 13 + r.trick.length) >>> 0 };
-      let c = null;
-      try { c = r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx); } catch (e) { c = null; }
-      hintCache.key = key; hintCache.c = legal.includes(c) ? c : null;
+      const info = {};
+      const ctx = { ...playCtx(game, info), seed: (r.no * 97 + r.trickNo * 13 + r.trick.length) >>> 0 };
+      let c = null, text = null, sim = null;
+      try {
+        c = r.tricksLog && r.tricksLog.length === r.trickNo ? E.botPlaySmart(ctx) : E.botPlay(ctx);
+        if (legal.length === 1) text = "Einzige spielbare Karte";
+        else { text = E.explainPlay(ctx, c); sim = simText(info, c); }
+      } catch (e) { c = null; }
+      hintCache.key = key; hintCache.c = legal.includes(c) ? c : null; hintCache.text = text; hintCache.sim = sim;
     }
     hintCard = hintCache.c;
+  }
+  // Knopf «Warum?»: Begründung der Empfehlung ein-/ausblenden
+  const HintBtn = () => { const hintOpen = hintWhy === hintCache.key; return (
+    <button onClick={() => setHintWhy(hintOpen ? null : hintCache.key)} style={{ background: hintOpen ? "#38bdf8" : "rgba(0,0,0,0.4)", color: hintOpen ? "#04121c" : "#38bdf8", border: "1px solid #38bdf8", borderRadius: 12, fontSize: 12 * uiK, fontWeight: 700, padding: "1px 9px", cursor: "pointer", textShadow: "none" }}>Warum?</button>
+  ); };
+  // Empfehlung bei der Trumpfwahl (Trumpfart 0–5 oder "push"), mit Begründung aus der Simulation
+  let hintMode = null;
+  if (settings.hint && r.phase === "choose" && r.decider === 0 && !isGuest && !deal) {
+    const key = "w|" + r.no + "|" + (r.pushed ? 1 : 0) + "|" + r.hands[0].join(",");
+    if (hintCache.key !== key) {
+      const info = {};
+      let d = null, text = null, sim = null;
+      try {
+        d = E.botChooseTrumpSmart(r.hands[0], !r.pushed, 0, game.mult, { scores: game.scores, target: game.target, seed: (r.no * 131 + (r.pushed ? 7 : 0)) >>> 0, info });
+        const nmM = (m) => modeName(m, deck);
+        const sg = (v) => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v));
+        const pct = (x) => Math.round(x * 100) + " %";
+        const b = info.top;
+        if (info.why === "push") text = "Dein Partner macht im Schnitt mehr daraus (Ø " + sg(info.push) + ") als dein bester Trumpf " + nmM(b) + " (Ø " + sg(info.avg[b]) + ")";
+        else if (info.why === "cheap") text = nmM(b) + " wäre am besten, zählt aber nur einfach – 100 Punkte nur in " + pct(info.hit[b]) + " der Verteilungen (nötig 65 %)";
+        else if (info.why === "weak") text = "Schwache Hand nach dem Schieben: " + nmM(d) + " zählt nur einfach, eine Niederlage kostet so weniger";
+        else text = nmM(d) + " bringt im Schnitt am meisten" + (r.pushed ? " (Pflichtwahl: Gefahr eines Konter-Matchs eingerechnet)" : "") + (d === 1 || d === 3 ? " – 100 Punkte in " + pct(info.hit[d]) + " der Verteilungen" : "");
+        const order = [0, 1, 2, 3, 4, 5].map((m) => [m, info.avg[m]]).sort((a, c) => c[1] - a[1]).slice(0, 3);
+        if (d !== "push" && !order.some(([m]) => m === d)) order.push([d, info.avg[d]]);
+        const parts = order.map(([m, v]) => (m === d ? "▶ " : "") + nmM(m) + " " + sg(v));
+        if (info.push != null) parts.push((d === "push" ? "▶ " : "") + "Schieben " + sg(info.push));
+        sim = "Simulation (" + info.n + " Verteilungen, Ø Punkte inkl. Multiplikator): " + parts.join(" · ");
+      } catch (e) { d = null; }
+      hintCache.key = key; hintCache.c = d; hintCache.text = text; hintCache.sim = sim;
+    }
+    hintMode = hintCache.c;
   }
   // eigene Hand: beim Austeilen erscheinen die Karten nach und nach
   const handLR = deal ? r.hands[0].filter((c, i) => deal.perm.indexOf(i) < dealtTo(0)) : r.hands[0];
@@ -3145,18 +3183,27 @@ function JassApp() {
       {r.phase === "choose" && r.decider === 0 && !deal && (
         <div style={{ maxWidth: big ? 760 : 560, width: "100%", margin: "0 auto", padding: "0 10px 8px", boxSizing: "border-box" }}>
           {/* Hinweis über den Knöpfen */}
-          <div style={{ textAlign: "center", fontSize: 13 * uiK, color: C.gold, fontWeight: 700, marginBottom: 6 }}>{status}</div>
+          {hintMode != null && hintWhy === hintCache.key && (
+            <div onClick={() => setHintWhy(null)} style={{ marginBottom: 6, padding: "6px 12px", background: "rgba(0,0,0,0.55)", border: "1px solid #38bdf8", borderRadius: 10, fontSize: 13 * uiK, lineHeight: 1.35, textAlign: "center", cursor: "pointer" }}>
+              <b style={{ color: "#38bdf8" }}>Empfehlung {hintMode === "push" ? "Schieben" : modeName(hintMode, deck)}:</b> {hintCache.text}
+              {hintCache.sim && <div style={{ fontSize: 11.5 * uiK, color: C.dim, marginTop: 3 }}>{hintCache.sim}</div>}
+            </div>
+          )}
+          <div style={{ textAlign: "center", fontSize: 13 * uiK, color: C.gold, fontWeight: 700, marginBottom: 6, display: "flex", justifyContent: "center", alignItems: "center", gap: 8 }}>
+            <span>{status}</span>
+            {hintMode != null && <HintBtn />}
+          </div>
           {/* 7 quadratische Knöpfe über die ganze Breite: 6 Trumpfarten + Schieben;
               die Symbole füllen den Knopf (Knopfbreite aus der Zeilenbreite berechnet) */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
             {[3, 1, 0, 2, 4, 5].map((t) => (
               <button key={t} onClick={() => choose(game, t)} title={modeName(t, deck) + " ×" + E.multiplier(t, game.mult)} aria-label={modeName(t, deck)}
-                style={{ ...btn(false), padding: 0, aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                style={{ ...btn(false), padding: 0, aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center", ...(hintMode === t ? { boxShadow: HINT_GLOW } : {}) }}>
                 <ModeIcon t={t} deck={deck} size={chooseIcon} />
               </button>
             ))}
             <button onClick={() => !r.pushed && push(game)} disabled={r.pushed} title="Schieben" aria-label="Schieben"
-              style={{ ...btn(true), padding: 0, aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center", opacity: r.pushed ? 0.3 : 1 }}>
+              style={{ ...btn(true), padding: 0, aspectRatio: "1 / 1", display: "flex", alignItems: "center", justifyContent: "center", opacity: r.pushed ? 0.3 : 1, ...(hintMode === "push" ? { boxShadow: HINT_GLOW } : {}) }}>
               {/* Pfeil zum Partner (oben) */}
               <svg viewBox="0 0 40 40" width={chooseIcon} height={chooseIcon}>
                 <path d="M10 32 Q10 14 26 12" stroke="#1a1200" strokeWidth="4" fill="none" strokeLinecap="round" />
@@ -3179,7 +3226,18 @@ function JassApp() {
         </div>
       )}
       {/* Status + Hand */}
-      <div style={{ textAlign: "center", fontSize: 13 * uiK, color: myTurn ? C.gold : C.dim, fontWeight: myTurn ? 700 : 400, minHeight: 18 }}>{r.phase === "choose" && r.decider === 0 && !deal ? "" : status}</div>
+      {hintCard != null && hintWhy === hintCache.key && (
+        <div onClick={() => setHintWhy(null)} style={{ margin: "0 auto 4px", maxWidth: Math.min(W - 16, 640), boxSizing: "border-box", padding: "6px 12px", background: "rgba(0,0,0,0.55)", border: "1px solid #38bdf8", borderRadius: 10, fontSize: 13 * uiK, lineHeight: 1.35, textAlign: "center", cursor: "pointer" }}>
+          <b style={{ color: "#38bdf8" }}>Empfehlung {SUIT_NAMES[deck][E.suitOf(hintCard)]} {RANK_LABEL[deck][E.rankOf(hintCard)]}:</b> {hintCache.text}
+          {hintCache.sim && <div style={{ fontSize: 11.5 * uiK, color: C.dim, marginTop: 3 }}>{hintCache.sim}</div>}
+        </div>
+      )}
+      <div style={{ textAlign: "center", fontSize: 13 * uiK, color: myTurn ? C.gold : C.dim, fontWeight: myTurn ? 700 : 400, minHeight: 18, display: "flex", justifyContent: "center", alignItems: "center", gap: 8 }}>
+        <span>{r.phase === "choose" && r.decider === 0 && !deal ? "" : status}</span>
+        {hintCard != null && (
+          <HintBtn />
+        )}
+      </div>
       <div style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) * 0.35 + 2px)", paddingTop: 18 }}>
         <div data-hand="1" style={{ position: "relative", width: handW, height: Math.round(cwH * 1.5) + (handRows.length - 1) * rowOff + (fan ? 48 : 0), margin: "0 auto" }}>
           {handRows.flatMap((row, ri) => row.map((c, i) => [c, i, ri, row.length])).map(([c, i, ri, n]) => (
