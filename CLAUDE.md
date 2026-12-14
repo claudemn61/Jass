@@ -61,7 +61,12 @@ Bea’s Jass (Schieber-Jass als PWA) von claudemn61, gleiches Architekturmuster 
   Computer erhalten diese Information nicht.
 - Einstellung `hint` (Empfehlung, v3.1.1): bist du am Zug, leuchtet die Karte blau und leicht angehoben (`HINT_GLOW`), die `botPlaySmart`
   an deiner Stelle spielen würde (`playCtx`, fester Seed, Ergebnis in `hintCache`); nicht für Online-Gäste. Auch bei der Trumpfwahl
-  (Trumpf-Knopf oder Schieben leuchtet). Ein Knopf «Warum?» mit Begründung wurde wieder entfernt (Nutzer: «bringt nichts») – nicht erneut einbauen.
+  (Trumpf-Knopf oder Schieben leuchtet). Knopf «Warum?» (v3.1.2, `HintBtn`/`HintBox`): Begründung **in Worten**, nicht statistisch
+  (eine erste Version mit Ø-Punkten fand der Nutzer nutzlos): `E.explainTrump(hand, d, {canPush, multMode, info, nm})` und
+  `E.explainPlayWords(ctx, c, {nm, names, you, info})` in `engine.js` – nachträgliche Jass-Begründung aus der Situation (Puur/Nell, Asse,
+  Fehlfarben, Bock, Partner vorne/sicher, Schmieren, Verwerfen, Übernehmen vom Partner); «Knapp: X wäre fast gleich gut» nur bei echter
+  Alternative (`info` aus der Simulation; `botChooseTrumpSmart` schreibt `opts.info`, ohne die Entscheidung zu ändern). Auch der Lernmodus
+  nutzt `explainPlayWords`. Texte prüfen: simulierte Runden durchspielen und alle Begründungen lesen (Grammatik «du»/Name, Undenufe).
 - Online-Spiel (`online.js`, `window.JassOnline`; Tests: `node tests/online.js` (Sitz-Drehung, ohne Browser) und `node tests/e2e-online.js` (Browser: Host + 2 Gäste, braucht `playwright`; ohne Netz `JASS_NM=<Ordner node_modules mit react, react-dom, @babel/standalone>`, bei globalem Playwright `NODE_PATH=$(npm root -g)`)): Host-autoritativ. Der Host führt das Spiel wie bisher
   (Computer füllen freie Sitze, `humanSeat()` in `jass.jsx`) und sendet jedem Gast bei jeder Änderung `viewFor(game, seat)`:
   alle Sitz-Felder auf den Gast gedreht (Gast = Sitz 0), Teams bei ungeradem Sitz vertauscht, fremde Hände mit -1 maskiert.
@@ -137,4 +142,4 @@ Dateien: `jass.jsx` (UI/Ablauf, ~3200 Zeilen), `engine.js` (Logik, Bots, `explai
 ### Offen / Ideen
 - Echten Online-Test mit zwei Geräten (PeerJS, ohne TURN evtl. Verbindungsprobleme) und Fehlerfälle (Tisch voll, Host schliesst).
 - Angebot nicht umgesetzt: Bedanken im ersten Stich an die Ausmachregel (Stöck–Weis–Stich) angleichen, optional früher Stöck-Anspruch.
-- Begründung im Lernmodus erklärt nur Kartenspiel, nicht Trumpfwahl/Weisen.
+- Begründung im Lernmodus erklärt nur Kartenspiel, nicht Trumpfwahl/Weisen (`explainTrump` gäbe es, im Lernmodus noch nicht angezeigt).

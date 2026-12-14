@@ -634,13 +634,16 @@
     if (!canPush) for (let m = 0; m < 6; m++) val[m] -= matchAgainst[m] * SAFE_MATCH * multiplier(m, multMode);
     let best = 0;
     for (let m = 1; m < 6; m++) if (val[m] > val[best]) best = m;
+    // Für die Empfehlung an den Menschen: Simulationswerte und Grund der Entscheidung mitschreiben (ändert nichts am Ergebnis)
+    const inf = opts.info;
+    if (inf) { inf.n = n; inf.avg = val.map((v) => v / n); inf.push = canPush ? pushVal / n : null; inf.hit = hit100.map((h) => h / n); inf.top = best; inf.why = "best"; }
     // Pflichtwahl mit schwacher Hand (kein klar positiver Erwartungswert): einfach zählende Trümpfe (Rosen/Eicheln) bevorzugen,
     // damit eine Niederlage nur einfach zählt
-    if (!canPush && multMode === "stufe" && val[best] / n < SAFE_WEAK && !CHEAP.includes(best)) best = val[CHEAP[0]] >= val[CHEAP[1]] ? CHEAP[0] : CHEAP[1];
-    if (canPush && pushVal > val[best]) return "push";
+    if (!canPush && multMode === "stufe" && val[best] / n < SAFE_WEAK && !CHEAP.includes(best)) { best = val[CHEAP[0]] >= val[CHEAP[1]] ? CHEAP[0] : CHEAP[1]; if (inf) inf.why = "weak"; }
+    if (canPush && pushVal > val[best]) { if (inf) inf.why = "push"; return "push"; }
     // Strategie für alle: Vorhand wählt Rosen oder Eicheln (nur einfach zählend) nur, wenn 100 Punkte
     // realistisch sind (≥ CHEAP_HIT der Verteilungen), sonst schieben
-    if (canPush && multMode === "stufe" && CHEAP.includes(best) && hit100[best] / n < CHEAP_HIT) return "push";
+    if (canPush && multMode === "stufe" && CHEAP.includes(best) && hit100[best] / n < CHEAP_HIT) { if (inf) inf.why = "cheap"; return "push"; }
     return best;
   }
 
@@ -691,10 +694,232 @@
     return "Kann den Stich nicht gewinnen – gibt die tiefste Karte, um nichts zu verschenken";
   }
 
+  // ── Begründung in Worten (Empfehlung «Warum?» und Lernmodus) ──
+  // Der Computer entscheidet per Simulation; diese Texte suchen nachträglich den plausibelsten Jass-Grund aus der
+  // Spielsituation (Trümpfe, Böcke, Partner, Fehlfarben). Ist die Simulation knapp, steht das dabei.
+  // nm: { s: [4 Farbnamen], r: [9 Rangnamen] } im gewählten Kartenspiel
+  function cardName(c, t, nm) {
+    const r = rankOf(c);
+    if (isTrump(c, t) && r === 5) return "Puur (" + nm.s[suitOf(c)] + "-" + nm.r[5] + ")";
+    if (isTrump(c, t) && r === 3) return "Nell (" + nm.s[suitOf(c)] + "-9)";
+    return nm.s[suitOf(c)] + "-" + nm.r[r];
+  }
+  const anz = (n, eins, mehr) => (n === 1 ? "1 " + eins : n + " " + mehr);
+  const liste = (arr) => (arr.length <= 1 ? arr.join("") : arr.slice(0, -1).join(", ") + " und " + arr[arr.length - 1]);
+
+  // Sichere Stiche von oben (Obenabe) bzw. unten (Undenufe) in einer Farbe: lückenlose Folge ab der höchsten Karte
+  function sureRun(hand, s, m) {
+    const ord = hand.filter((c) => suitOf(c) === s).map((c) => plainStr(rankOf(c), m)).sort((a, b) => b - a);
+    let k = 8, n = 0;
+    for (const x of ord) { if (x === k) { n++; k--; } else break; }
+    return { n, len: ord.length };
+  }
+
+  // Begründung der Trumpfwahl d (0–5 oder "push") für die Hand. o: { canPush, multMode, info, nm }
+  function explainTrump(hand, d, o) {
+    const nm = o.nm, info = o.info || {};
+    const modeN = (m) => (m < 4 ? nm.s[m] : m === OBE ? "Obenabe" : "Undenufe");
+    const multTxt = (m) => {
+      const x = multiplier(m, o.multMode || "stufe");
+      return x === 3 ? "zählt dreifach" : x === 2 ? "zählt doppelt" : "zählt nur einfach";
+    };
+    const aces = (m) => [0, 1, 2, 3].filter((s) => s !== m && hand.includes(s * 9 + (m === UNDE ? 0 : 8)));
+    const suitTxt = (m) => {
+      const tr = hand.filter((c) => suitOf(c) === m);
+      const r = tr.map(rankOf);
+      const puur = r.includes(5), nell = r.includes(3);
+      const top = [puur && "Puur", nell && "Nell", r.includes(8) && "Ass", r.includes(7) && "König"].filter(Boolean);
+      let s = anz(tr.length, "Trumpf", "Trümpfe") + (top.length ? " mit " + liste(top) : " ohne Puur und Nell");
+      if (puur && nell) s += " – die zwei höchsten Trümpfe, damit bestimmst du, wann Trumpf gespielt wird";
+      else if (puur) s += " – der Puur ist ein sicherer Stich und muss nie angegeben werden";
+      else if (nell && tr.length >= 4) s += " – mit dem Nell und genug Begleitern ist auch der Puur der Gegner zu fangen";
+      else if (tr.length >= 5) s += " – mit so vielen Trümpfen behältst du die Kontrolle";
+      const a = aces(m).map((x) => nm.s[x]);
+      if (a.length) s += ". Dazu " + (a.length === 1 ? "das Ass" : "die Asse") + " in " + liste(a) + (a.length === 1 ? " als sicherer Nebenstich" : " als sichere Nebenstiche");
+      const voids = [0, 1, 2, 3].filter((x) => x !== m && !hand.some((c) => suitOf(c) === x)).map((x) => nm.s[x]);
+      if (voids.length && tr.length >= 3) s += ". Keine " + liste(voids) + " – dort kannst du sofort stechen";
+      return s;
+    };
+    const plainTxt = (m) => {
+      const runs = [0, 1, 2, 3].map((s) => ({ s, ...sureRun(hand, s, m) })).filter((x) => x.n > 0);
+      const sure = runs.reduce((a, x) => a + x.n, 0);
+      const hi = m === OBE ? "Ass" : "6";
+      let s = sure ? sure + " sichere Stiche von " + (m === OBE ? "oben" : "unten") + " (" + liste(runs.map((x) => nm.s[x.s] + (x.n > 1 ? " " + x.n : ""))) + ")" : "kaum sichere Stiche";
+      const lang = runs.filter((x) => x.len > x.n && x.n >= 2).map((x) => nm.s[x.s]);
+      if (lang.length) s += "; in " + liste(lang) + " werden danach auch die kleineren Karten zu Stichen";
+      s += ". Ohne Trumpf kann niemand deine " + (hi === "Ass" ? "Asse" : "Sechser") + " stechen";
+      return s;
+    };
+    const descr = (m) => (m < 4 ? suitTxt(m) : plainTxt(m));
+    const close = () => {
+      if (!info.avg || d === "push") return "";
+      const alt = [0, 1, 2, 3, 4, 5].filter((m) => m !== d).sort((a, b) => info.avg[b] - info.avg[a])[0];
+      return info.avg[d] - info.avg[alt] < 8 ? " Knapp: " + modeN(alt) + " wäre fast gleich gut." : "";
+    };
+    if (d === "push") {
+      const b = info.top != null ? info.top : [0, 1, 2, 3, 4, 5].sort((x, y) => evalTrump(hand, y) - evalTrump(hand, x))[0];
+      if (info.why === "cheap") return "Dein bester Trumpf wäre " + modeN(b) + " (" + descr(b) + "). Er " + multTxt(b) + ", und 100 Punkte sind damit zu unsicher – lieber den Partner wählen lassen.";
+      const maxLen = Math.max(...[0, 1, 2, 3].map((s) => hand.filter((c) => suitOf(c) === s).length));
+      const puurs = [0, 1, 2, 3].filter((s) => hand.includes(s * 9 + 5) || hand.includes(s * 9 + 3));
+      const a = hand.filter((c) => rankOf(c) === 8).length;
+      const gr = [];
+      if (!puurs.length) gr.push("kein Under oder Nell für einen starken Trumpf");
+      else if (maxLen <= 3) gr.push("keine Farbe mit mehr als " + maxLen + " Karten");
+      gr.push(a === 0 ? "kein Ass" : a === 1 ? "nur 1 Ass" : a + " Asse, aber zu wenig dahinter");
+      return "Zu wenig für einen eigenen Trumpf: " + liste(gr) + ". Am ehesten ginge " + modeN(b) + ", aber dein Partner macht im Schnitt mehr daraus.";
+    }
+    let s = modeN(d) + ": " + descr(d) + ".";
+    if (info.why === "weak") s = "Du musst wählen, die Hand ist schwach. " + modeN(d) + " " + multTxt(d) + " – geht es schief, kostet es so am wenigsten. " + descr(d) + ".";
+    else if (CHEAP.includes(d) && o.multMode !== "einfach") s += " " + modeN(d) + " " + multTxt(d) + (o.canPush ? ", aber 100 Punkte sind realistisch." : " – geht es schief, kostet es weniger.");
+    else if (multiplier(d, o.multMode || "stufe") > 1) s += " " + modeN(d) + " " + multTxt(d) + ".";
+    if (!o.canPush && info.why !== "weak") s += " Nach dem Schieben musst du wählen – das ist die sicherste Wahl.";
+    const w = findWeis(hand).reduce((a, x) => a + x.pts, 0);
+    if (w) s += " Dazu " + w + " Weis.";
+    return s + close();
+  }
+
+  // Begründung für die Karte c in der Spielsituation ctx (wie botPlay/botPlaySmart). o: { nm, names, info }
+  function explainPlayWords(ctx, c, o) {
+    const { hand, trick, t, p } = ctx;
+    const nm = o.nm, names = o.names || ["Du", "Rechts", "Partner", "Links"];
+    const you = o.you != null ? o.you : 0; // Sitz des Menschen: «du» statt Name
+    const N = (x) => cardName(x, t, nm), S = (s) => nm.s[s];
+    const who = (q) => (q === you ? "du" : names[q]);
+    // Subjekt mit Verb: v(q, "kann", "kannst")
+    const v = (qs, er, du) => { const arr = [].concat(qs); return liste(arr.map(who)) + " " + (arr.length === 1 && arr[0] === you ? du : arr.length > 1 ? er.replace(/t$/, "en").replace(/^kann$/, "können").replace(/^könnte$/, "könnten").replace(/^hat$/, "haben") : er); };
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const history = ctx.tricks || [];
+    const played = [];
+    history.forEach((tr) => tr.forEach((e) => played.push(e.c)));
+    const inTrick = trick.map((e) => e.c);
+    const unknown = ALL.filter((x) => !played.includes(x) && !hand.includes(x) && !inTrick.includes(x));
+    const trumpsOut = t < 4 ? unknown.filter((u) => isTrump(u, t)).length : 0;
+    const val = (x) => (isTrump(x, t) ? 100 + TRUMP_STR[rankOf(x)] : plainStr(rankOf(x), t));
+    const isBock = (x) => !unknown.some((u) => suitOf(u) === suitOf(x) && val(u) > val(x));
+    const voids = inferVoids(history.concat([trick]), t);
+    const sig = signals(history.concat([trick]), t);
+    const partner = (p + 2) % 4;
+    const opps = [(p + 1) % 4, (p + 3) % 4];
+    const legal = legalCards(hand, trick, t);
+    const tr = isTrump(c, t);
+    const pts = points(c, t);
+    const info = o.info;
+    const minPts = Math.min(...legalCards(hand, trick, t).map((x) => points(x, t)));
+    const give = () => (pts <= minPts ? N(c) + " ist die billigste Karte" : N(c) + " abgeben (" + (pts ? pts + " Punkte" : "keine Punkte") + ")");
+    let s;
+    // knappe Entscheidung der Simulation
+    const close = () => {
+      if (!info || !info.cards || info.cards.length < 2) return "";
+      if (info.conv) return " (Partnerregel – kostet laut Simulation kaum etwas.)";
+      const i = info.cards.indexOf(c);
+      if (i < 0) return "";
+      // nur echte Alternativen (andere Farbe, Trumpf statt Nicht-Trumpf oder deutlich andere Punkte), nicht die Nachbarkarte
+      const differs = (x) => suitOf(x) !== suitOf(c) || isTrump(x, t) !== tr || Math.abs(points(x, t) - pts) >= 5;
+      const alt = info.cards.map((x, k) => [x, info.avg[k]]).filter(([x]) => x !== c && differs(x)).sort((a, b) => b[1] - a[1])[0];
+      return alt && info.avg[i] - alt[1] < 1.5 ? " Knapp: " + N(alt[0]) + " wäre fast gleich gut." : "";
+    };
+    if (legal.length === 1) {
+      if (trick.length && suitOf(c) === suitOf(trick[0].c)) return "Einzige erlaubte Karte – " + S(suitOf(c)) + " muss angegeben werden.";
+      return "Einzige erlaubte Karte.";
+    }
+    // ── Ausspielen ──
+    if (!trick.length) {
+      if (tr) {
+        if (isBock(c)) s = N(c) + " ist der höchste Trumpf im Spiel – ein sicherer Stich, und die Gegner müssen Trumpf zugeben";
+        else s = "Trumpf anspielen, um den Gegnern die Trümpfe abzunehmen";
+        s += trumpsOut ? " (noch " + anz(trumpsOut, "Trumpf", "Trümpfe") + " draussen)." : ".";
+        if (!isBock(c) && team(ctx.declarer) === team(p)) s += " Je weniger Trümpfe die Gegner haben, desto sicherer werden die Nebenfarben.";
+        return s + close();
+      }
+      const su = suitOf(c);
+      const stech = opps.filter((q) => voids[q][su] && trumpsOut > 0);
+      if (isBock(c)) {
+        s = N(c) + " ist Bock – keine stärkere " + S(su) + "-Karte mehr im Spiel";
+        if (t >= 4) s += ", und ohne Trumpf kann niemand stechen: sicherer Stich";
+        else if (trumpsOut === 0) s += ", und kein Trumpf mehr draussen: sicherer Stich";
+        else if (stech.length) s += ". Achtung: " + v(stech, "hat", "hast") + " keine " + S(su) + " mehr und " + (stech.length > 1 ? "könnten" : "könnte") + " stechen";
+        else s += "; noch hat niemand " + S(su) + " verworfen, also gute Chance auf den Stich";
+        const next = hand.filter((x) => x !== c && suitOf(x) === su && !isTrump(x, t) && val(x) < val(c)).sort((a, b) => val(b) - val(a))[0];
+        if (next != null && !unknown.some((u) => suitOf(u) === su && val(u) > val(next))) s += ". Danach ist auch " + N(next) + " Bock";
+        return s + "." + close();
+      }
+      if (t < 4 && trumpsOut > 0 && voids[partner][su] && !opps.some((q) => voids[q][su])) return S(su) + " anspielen: " + v(partner, "hat", "hast") + " keine " + S(su) + " mehr und " + (partner === you ? "kannst" : "kann") + " stechen." + close();
+      s = pts >= 8
+        ? "Kein Bock zum Ausspielen – " + N(c) + " anspielen bringt laut Simulation am meisten, auch wenn " + pts + " Punkte riskiert werden"
+        : "Kein Bock zum Ausspielen – " + N(c) + " ist eine " + (t === UNDE ? "schwache" : "kleine") + " Karte (" + (pts ? pts + " Punkte" : "keine Punkte") + "), damit wird wenig riskiert";
+      const pd = sig.first[partner];
+      if (pd != null && pd !== su) s += "; " + S(pd) + " " + (partner === you ? "hast du" : "hat " + names[partner]) + " verworfen, die Farbe wird nicht angespielt";
+      return s + "." + close();
+    }
+    // ── Zugeben ──
+    const led = suitOf(trick[0].c);
+    const wi = trickWinnerIdx(trick, t);
+    const wCard = trick[wi].c, wP = trick[wi].p;
+    const cur = trick.concat([{ p, c }]);
+    const iWin = cur[trickWinnerIdx(cur, t)].p === p;
+    const last = trick.length === 3;
+    const after = [1, 2, 3].map((k) => (p + k) % 4).slice(0, 3 - trick.length);
+    const trickPts = trick.reduce((a, e) => a + points(e.c, t), 0);
+    const canFollow = hand.some((x) => suitOf(x) === led);
+    const follow = suitOf(c) === led;
+    const winnerSure = (x, q) => {
+      // niemand, der noch spielt, kann x schlagen
+      if (!after.length) return true;
+      if (!isBock(x)) return false;
+      if (isTrump(x, t)) return true;
+      return t >= 4 || trumpsOut === 0 || after.every((r) => team(r) === team(q) || !voids[r][suitOf(x)]);
+    };
+    if (team(wP) === team(p) && !iWin) {
+      // Partner liegt vorne
+      if (trick[0].p === partner && wi === 0 && follow && isBock(wCard) && val(c) < val(wCard) && !unknown.some((u) => suitOf(u) === led && val(u) < val(wCard) && val(u) > val(c)))
+        return cap(v(partner, "spielt", "spielst")) + " Bock (" + N(wCard) + ") – " + N(c) + " direkt darunter zugeben, damit " + who(partner) + " " + S(led) + " weiterspielen " + (partner === you ? "kannst" : "kann") + "." + close();
+      const sure = winnerSure(wCard, wP) || (last);
+      if (sure && pts >= 8) return cap(v(partner, "holt", "holst")) + " den Stich sicher – " + N(c) + " schmieren, das bringt " + pts + " Punkte." + close();
+      if (!canFollow && sig.discards[p] === 0 && !tr) return "Erster Abwurf: " + S(suitOf(c)) + " verwerfen zeigt " + (partner === you ? "dir" : names[partner]) + ", dass hier die schwache Farbe ist." + close();
+      if (sure) return cap(v(partner, "holt", "holst")) + " den Stich – " + give() + ", die guten Karten bleiben." + close();
+      return cap(v(partner, "liegt", "liegst")) + " vorne, aber " + v(after.filter((q) => team(q) !== team(p)), "kann", "kannst") + " noch übernehmen – darum nichts Wertvolles zugeben." + close();
+    }
+    if (iWin) {
+      const sure = winnerSure(c, p);
+      const bockW = isTrump(c, t) ? " ist der höchste Trumpf im Spiel" : " ist Bock";
+      if (team(wP) === team(p)) {
+        // übernimmt den Stich vom Partner
+        const gegner = after.filter((q) => team(q) !== team(p));
+        if (gegner.length && !winnerSure(wCard, wP)) return N(wCard) + " von " + who(partner) + " ist nicht sicher – " + v(gegner, "könnte", "könntest") + " noch " + (tr ? "überstechen" : "übernehmen") + ". " + N(c) + (sure ? bockW + ", damit ist der Stich sicher." : " macht es den Gegnern schwerer.") + close();
+        return N(c) + " übernimmt den Stich vom Partner, um danach selbst auszuspielen." + close();
+      }
+      if (tr && !isTrump(trick[0].c, t)) {
+        s = N(c) + " sticht – im Stich liegen " + trickPts + " Punkte";
+        if (!canFollow) s += ", keine " + S(led) + " mehr auf der Hand";
+        const g = after.filter((q) => team(q) !== team(p));
+        s += sure ? (last ? "; als Letzter ist der Stich sicher" : "; höher stechen kann niemand mehr") : g.length ? "; " + v(g, "könnte", "könntest") + " noch überstechen" : "";
+        return s + "." + close();
+      }
+      if (sure && last) return "Als Letzter reicht " + N(c) + ", um den Stich (" + (trickPts + pts) + " Punkte) zu holen." + close();
+      if (sure) return N(c) + bockW + " – der Stich (" + (trickPts + pts) + " Punkte) ist sicher." + close();
+      return N(c) + " übernimmt den Stich (" + (trickPts + pts) + " Punkte); " + v(after, "spielt", "spielst") + " noch – ein Versuch." + close();
+    }
+    // Stich geht (vorläufig) an die Gegner
+    const could = legal.filter((x) => power(x, led, t) > power(wCard, led, t));
+    if (could.length) {
+      const onlyTr = could.every((x) => isTrump(x, t));
+      if (onlyTr && trickPts < 10) return "Stechen lohnt sich nicht: " + (trickPts ? "nur " + trickPts + " Punkte" : "keine Punkte") + " im Stich – den Trumpf für später sparen; " + give() + "." + close();
+      if (after.includes(partner)) return cap(v(partner, "spielt", "spielst")) + " noch nach und kann den Stich holen – " + give() + "." + close();
+      return "Übernehmen wäre möglich, aber " + v(after, "könnte", "könntest") + " noch höher gehen – " + give() + "." + close();
+    }
+    if (!canFollow && !tr) {
+      if (sig.discards[p] === 0) return "Keine " + S(led) + " und kein lohnender Stich – erster Abwurf: " + S(suitOf(c)) + " verwerfen zeigt " + (partner === you ? "dir" : names[partner]) + " die schwache Farbe." + close();
+      return "Keine " + S(led) + " – " + N(c) + " aus der schwächsten Farbe verwerfen, die guten Karten bleiben." + close();
+    }
+    if (after.includes(partner)) return cap(v(partner, "spielt", "spielst")) + " noch nach und kann den Stich vielleicht holen – " + give() + "." + close();
+    return N(wCard) + " ist nicht zu schlagen – " + give() + (pts <= minPts ? ", so gehen kaum Punkte verloren." : ".") + close();
+  }
+
+
   const api = {
     OBE, UNDE, ALL, suitOf, rankOf, team, points, isTrump, power, trickWinnerIdx, legalCards,
     findWeis, resolveWeis, findStoeck, multiplier, deal, shuffle, sortHand, evalTrump,
-    botChooseTrump, explainPlay, rollout, sampleHands, makeRng, botPlay, botPlaySmart, botChooseTrumpSmart, inferVoids, signals, knownFromWeis, weisCards, scoreRound, applyScore, SEQ_NAME, TRUMP_STR,
+    botChooseTrump, explainPlay, explainPlayWords, explainTrump, cardName, rollout, sampleHands, makeRng, botPlay, botPlaySmart, botChooseTrumpSmart, inferVoids, signals, knownFromWeis, weisCards, scoreRound, applyScore, SEQ_NAME, TRUMP_STR,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JassEngine = api;
